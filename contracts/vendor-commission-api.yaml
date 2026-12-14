@@ -1,0 +1,150 @@
+openapi: 3.0.3
+info:
+  title: Commission Quote API (third-party vendor)
+  version: 1.0.0
+  description: |
+    The agreed contract for the external vendor's Commission Quote API.
+    `mock-vendor-api` implements it until the real vendor is available.
+
+    Monetary amounts are decimal numbers with at most 2 decimal places.
+    `commissionRate` is a decimal fraction (0.0075 = 0.75%).
+servers:
+  - url: http://localhost:8090
+    description: Local mock vendor
+
+security:
+  - ApiKeyAuth: []
+
+paths:
+  /v1/commission-quotes:
+    post:
+      operationId: createCommissionQuote
+      summary: Calculate a commission quote for a loan
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: false
+          description: |
+            Optional client-generated key. Repeating a request with the same
+            key within 10 minutes returns the original quote instead of
+            creating a new one, so clients can retry safely.
+          schema:
+            type: string
+            maxLength: 64
+        - in: header
+          name: X-Correlation-Id
+          required: false
+          description: Echoed back in the response for tracing.
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommissionQuoteRequest'
+            example:
+              loanAmount: 250000.00
+              loanTermInMonths: 360
+              riskBand: MEDIUM
+      responses:
+        '200':
+          description: Quote calculated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommissionQuoteResponse'
+              example:
+                quoteId: 3f1c2a9e-6b1d-4c3e-9a4f-2d8e7b6c5a10
+                commissionRate: 0.0085
+                totalCommission: 2125.00
+        '400':
+          description: Request is malformed or fails validation
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The `api-key` header is missing or invalid
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected vendor error (may happen at random)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Vendor temporarily unavailable (may happen at random)
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: api-key
+
+  schemas:
+    RiskBand:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
+
+    CommissionQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [loanAmount, loanTermInMonths, riskBand]
+      properties:
+        loanAmount:
+          type: number
+          minimum: 1000
+          maximum: 10000000
+          multipleOf: 0.01
+          description: Loan principal in AUD.
+        loanTermInMonths:
+          type: integer
+          minimum: 1
+          maximum: 480
+        riskBand:
+          $ref: '#/components/schemas/RiskBand'
+
+    CommissionQuoteResponse:
+      type: object
+      required: [quoteId, commissionRate, totalCommission]
+      properties:
+        quoteId:
+          type: string
+          format: uuid
+        commissionRate:
+          type: number
+          description: Decimal fraction, e.g. 0.0075 = 0.75%.
+        totalCommission:
+          type: number
+          multipleOf: 0.01
+          description: loanAmount × commissionRate, rounded HALF_EVEN to 2 dp.
+
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
