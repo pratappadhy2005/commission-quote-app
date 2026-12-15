@@ -1,0 +1,11 @@
+# Build context for the JVM images is the repo root; send only what Gradle needs.
+.git
+.gradle
+**/build
+.env
+.env.*
+!.env.example
+api-gateway
+frontend
+docs
+*.md
