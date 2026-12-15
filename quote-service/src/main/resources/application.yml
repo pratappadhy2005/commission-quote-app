@@ -31,10 +31,13 @@ vendor:
     initial-backoff: 200ms
     multiplier: 2.0
     max-backoff: 1s
+  # Every attempt counts, retries included. A wide window stops the mock's normal ~25%
+  # random failures from tripping it by chance; a real outage still opens it within
+  # ~20 attempts (about 7 user requests).
   circuit-breaker:
     failure-rate-threshold: 50
-    sliding-window-size: 20
-    minimum-number-of-calls: 10
+    sliding-window-size: 50
+    minimum-number-of-calls: 20
     wait-duration-in-open-state: 10s
     permitted-calls-in-half-open-state: 3
 
