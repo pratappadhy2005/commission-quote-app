@@ -1,0 +1,49 @@
+server:
+  port: ${PORT:8090}
+  error:
+    include-stacktrace: never
+    include-message: never
+
+spring:
+  application:
+    name: mock-vendor-api
+  jackson:
+    # Be strict about the contract: reject what we don't understand instead of guessing.
+    deserialization:
+      fail-on-unknown-properties: true     # {"loanAmout": ...} typo -> 400, not a silently missing field
+      accept-float-as-int: false           # loanTermInMonths 12.5 -> 400, not truncated to 12
+      fail-on-null-for-primitives: true
+    mapper:
+      allow-coercion-of-scalars: false     # "360" (string) -> 400, not coerced to 360
+
+vendor:
+  security:
+    # Comma-separated so keys can be rotated. The empty default matters: an unresolved
+    # placeholder would otherwise become the literal key "${VENDOR_ACCEPTED_API_KEYS}".
+    # Empty -> validation fails -> the app refuses to start without a key.
+    accepted-api-keys: ${VENDOR_ACCEPTED_API_KEYS:}
+  idempotency:
+    ttl: 10m
+  chaos:
+    enabled: ${CHAOS_ENABLED:true}
+    failure-rate: ${CHAOS_FAILURE_RATE:0.2}
+    slow-rate: ${CHAOS_SLOW_RATE:0.05}
+    slow-delay: ${CHAOS_SLOW_DELAY:5s}
+    min-latency: 100ms
+    max-latency: 600ms
+    # Lets X-Mock-Scenario force an outcome. Fine for a mock; would never exist in a real service.
+    scenario-header-enabled: ${CHAOS_SCENARIO_HEADER_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
