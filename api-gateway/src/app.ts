@@ -5,6 +5,7 @@ import type { Config } from './config/env.js';
 import { correlationId } from './middleware/correlation-id.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { quoteRoutes } from './routes/quote.routes.js';
 
 /**
  * Builds the app without starting it, so tests can drive it with Supertest.
@@ -17,6 +18,13 @@ export function createApp(config: Config, logger: Logger): Express {
   app.use(correlationId); // first, so every log line and error carries it
   app.use(requestLogger(logger));
   app.use(helmet()); // security headers; also removes X-Powered-By
+
+  app.use('/api', quoteRoutes({
+    target: config.quoteServiceUrl,
+    timeoutMs: config.upstreamTimeoutMs,
+    bodyLimit: config.bodyLimit,
+    logger,
+  }));
 
   app.use(notFound);
   app.use(errorHandler(logger));
