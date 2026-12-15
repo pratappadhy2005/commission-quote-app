@@ -1,0 +1,24 @@
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import type { Logger } from 'pino';
+import type { Config } from './config/env.js';
+import { correlationId } from './middleware/correlation-id.js';
+import { errorHandler, notFound } from './middleware/errors.js';
+import { requestLogger } from './middleware/request-logger.js';
+
+/**
+ * Builds the app without starting it, so tests can drive it with Supertest.
+ * Middleware order matters and reads top to bottom.
+ */
+export function createApp(config: Config, logger: Logger): Express {
+  const app = express();
+  app.set('trust proxy', config.trustProxyHops);
+
+  app.use(correlationId); // first, so every log line and error carries it
+  app.use(requestLogger(logger));
+  app.use(helmet()); // security headers; also removes X-Powered-By
+
+  app.use(notFound);
+  app.use(errorHandler(logger));
+  return app;
+}
