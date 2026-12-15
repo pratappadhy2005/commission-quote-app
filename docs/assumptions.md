@@ -113,6 +113,19 @@ Every error is RFC 9457 Problem Details plus `code`, `retryable` and
 A vendor `401` becomes `502`, not `401`: the user is authenticated fine; it's
 our credentials that are wrong.
 
+## Error responses (api-gateway)
+
+The gateway passes quote-service's responses through unchanged and only answers
+itself when quote-service can't. Same Problem Details shape:
+
+| Situation | Status | `code` | `retryable` |
+|---|---|---|---|
+| Route not on the allow-list | 404 | `NOT_FOUND` | no |
+| Body over 4 KB | 413 | `PAYLOAD_TOO_LARGE` | no |
+| Over the rate limit (30/min per IP) | 429 | `RATE_LIMITED` | yes |
+| quote-service unreachable | 502 | `UPSTREAM_UNAVAILABLE` | yes |
+| quote-service slower than 12 s | 504 | `UPSTREAM_TIMEOUT` | yes |
+
 ## Out of scope for now
 
 - Staff authentication and authorisation (the gateway is where it would go)
