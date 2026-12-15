@@ -10,4 +10,4 @@ dependencyResolutionManagement {
 
 // JVM services. The Node.js gateway and the React frontend build with npm.
 include("mock-vendor-api")
-// include("quote-service")
+include("quote-service")
