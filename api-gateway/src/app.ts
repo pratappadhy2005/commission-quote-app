@@ -5,6 +5,7 @@ import type { Config } from './config/env.js';
 import { correlationId } from './middleware/correlation-id.js';
 import { errorHandler, notFound } from './middleware/errors.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { healthRoutes } from './routes/health.routes.js';
 import { quoteRoutes } from './routes/quote.routes.js';
 
 /**
@@ -18,6 +19,8 @@ export function createApp(config: Config, logger: Logger): Express {
   app.use(correlationId); // first, so every log line and error carries it
   app.use(requestLogger(logger));
   app.use(helmet()); // security headers; also removes X-Powered-By
+
+  app.use(healthRoutes(config.quoteServiceUrl)); // not rate limited: probes call it often
 
   app.use('/api', quoteRoutes({
     target: config.quoteServiceUrl,
