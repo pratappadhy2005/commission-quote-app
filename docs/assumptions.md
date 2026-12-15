@@ -45,12 +45,26 @@ placeholder:
 
 Configurable through environment variables. The defaults are:
 
-- 20% of requests fail at random with `500` or `503`. Some `503`s include
-  `Retry-After`.
-- 5% of requests are deliberately slow (longer than the client's read timeout).
+- 20% of requests fail at random with `500` or `503`. Every `503` includes
+  `Retry-After: 1`.
+- 5% of requests are deliberately slow (5 s, longer than the client's read
+  timeout). The quote is created *before* the delay, which models "the vendor
+  did the work but the response was lost". A retry with the same
+  `Idempotency-Key` gets the original quote back.
 - Normal requests get 100–600 ms of random latency.
-- In dev and test only, an `X-Mock-Scenario: OK | FAIL | SLOW` header forces a
-  specific outcome for demos and tests.
+- An `X-Mock-Scenario: OK | ERROR | UNAVAILABLE | SLOW` header forces a
+  specific outcome for demos and tests. It can be switched off with
+  `CHAOS_SCENARIO_HEADER_ENABLED=false` and would not exist in a real vendor.
+- A replayed idempotent request returns the stored quote without a new failure
+  roll.
+
+## Idempotency (mock vendor)
+
+- Keys are 1–64 characters: letters, digits, `-` or `_`. Anything else → `400`.
+- Reusing a key with a different request body → `422`.
+- `1000` and `1000.00` count as the same amount.
+- Keys are kept in memory for 10 minutes. That's fine for a single-instance
+  mock; a real service would use a shared store (Redis or a database).
 
 ## Timeout budget
 
