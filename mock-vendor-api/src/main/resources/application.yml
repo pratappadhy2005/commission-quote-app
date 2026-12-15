@@ -18,8 +18,10 @@ spring:
 
 vendor:
   security:
-    # Comma-separated so keys can be rotated. No default on purpose: the app won't start without one.
-    accepted-api-keys: ${VENDOR_ACCEPTED_API_KEYS}
+    # Comma-separated so keys can be rotated. The empty default matters: an unresolved
+    # placeholder would otherwise become the literal key "${VENDOR_ACCEPTED_API_KEYS}".
+    # Empty -> validation fails -> the app refuses to start without a key.
+    accepted-api-keys: ${VENDOR_ACCEPTED_API_KEYS:}
   idempotency:
     ttl: 10m
   chaos:
