@@ -1,5 +1,6 @@
 # Build context for the JVM images is the repo root; send only what Gradle needs.
 .git
+.github
 .gradle
 **/build
 .env
@@ -7,5 +8,14 @@
 !.env.example
 api-gateway
 frontend
+contracts
 docs
 *.md
+**/Dockerfile
+.dockerignore
+docker-compose*.yml
+# Editor and OS files
+.idea
+.vscode
+*.iml
+.DS_Store
