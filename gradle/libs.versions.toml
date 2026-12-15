@@ -4,9 +4,14 @@ java = "21"
 spring-boot = "4.1.3"
 spring-dependency-management = "1.1.7"
 resilience4j = "2.4.0"
+wiremock = "3.13.2"
 
 [libraries]
-resilience4j-spring-boot = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
+# Core Resilience4j modules, wired up in code (no annotations/AOP) so the policy is explicit and testable.
+resilience4j-retry = { module = "io.github.resilience4j:resilience4j-retry", version.ref = "resilience4j" }
+resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker", version.ref = "resilience4j" }
+# Standalone (shaded) build avoids Jetty/Jackson clashes with Spring Boot.
+wiremock = { module = "org.wiremock:wiremock-standalone", version.ref = "wiremock" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

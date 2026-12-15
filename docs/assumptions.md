@@ -73,17 +73,45 @@ never gives up while the inner one is still working:
 
 | Layer | Timeout |
 |---|---|
-| quote-service → vendor | connect 1 s, read 3 s |
-| quote-service retries | up to 2 retries (3 attempts), exponential backoff from 200 ms with jitter. Worst case ≈ 9.6 s |
+| quote-service → vendor | connect 1 s, read 2 s (normal vendor latency is at most 600 ms; a "slow" vendor response takes 5 s) |
+| quote-service retries | 3 attempts in total. Waits: 200 ms, then 400 ms, each ±50% jitter, capped at 1 s. A vendor `Retry-After` is respected but also capped at 1 s |
+| quote-service worst case | 3 × 2 s + 2 × 1 s ≈ **8 s** |
 | api-gateway → quote-service | 12 s |
 | Browser request | 15 s |
 
-## Retries and idempotency
+## Retries, idempotency and circuit breaker
 
-- Retry only on `500`, `502`, `503`, `504`, connection errors and timeouts.
-  Never on `4xx`: a bad request or a bad key won't fix itself.
+- Retry only on `5xx`, `429`, connection errors and timeouts. Never on other
+  `4xx`: a bad request or a bad key won't fix itself.
 - quote-service sends one `Idempotency-Key` per user request and reuses it on
   every retry, so a retry after a lost response can't create a duplicate quote.
+- The circuit breaker counts every attempt (retries included) over the last 50
+  attempts. Once at least 20 have been made and 50% or more failed, it opens for
+  10 s and calls fail immediately with `503 VENDOR_UNAVAILABLE`.
+  - The window was first 20 attempts with a minimum of 10. Running the services
+    together showed that was too small: normal random vendor failures tripped it
+    by chance.
+- Only outages count against the breaker. A `401` or `400` from the vendor is
+  our problem, so it doesn't open the circuit.
+
+## Error responses (quote-service)
+
+Every error is RFC 9457 Problem Details plus `code`, `retryable` and
+`correlationId`. Vendor errors are never passed through as-is:
+
+| Situation | Status | `code` | `retryable` |
+|---|---|---|---|
+| Invalid field values | 400 | `VALIDATION_FAILED` (+ `errors[]`) | no |
+| Malformed JSON, wrong types, unknown fields | 400 | `MALFORMED_REQUEST` | no |
+| Vendor 5xx/429 after retries, unreachable, or circuit open | 503 | `VENDOR_UNAVAILABLE` | yes |
+| Vendor too slow after retries | 504 | `VENDOR_TIMEOUT` | yes |
+| Vendor rejected our API key (401/403) | 502 | `VENDOR_AUTH_FAILED` | no |
+| Vendor rejected a request we thought was valid | 502 | `VENDOR_REJECTED` | no |
+| Vendor response doesn't match the contract | 502 | `VENDOR_BAD_RESPONSE` | no |
+| Anything unexpected | 500 | `INTERNAL_ERROR` | no |
+
+A vendor `401` becomes `502`, not `401`: the user is authenticated fine; it's
+our credentials that are wrong.
 
 ## Out of scope for now
 
