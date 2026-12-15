@@ -3,7 +3,9 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import type { Config } from './config/env.js';
 import { correlationId } from './middleware/correlation-id.js';
+import { corsPolicy } from './middleware/cors.js';
 import { errorHandler, notFound } from './middleware/errors.js';
+import { apiRateLimit } from './middleware/rate-limit.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { healthRoutes } from './routes/health.routes.js';
 import { quoteRoutes } from './routes/quote.routes.js';
@@ -22,6 +24,8 @@ export function createApp(config: Config, logger: Logger): Express {
 
   app.use(healthRoutes(config.quoteServiceUrl)); // not rate limited: probes call it often
 
+  app.use('/api', corsPolicy(config.corsAllowedOrigins));
+  app.use('/api', apiRateLimit(config.rateLimitWindowMs, config.rateLimitMax));
   app.use('/api', quoteRoutes({
     target: config.quoteServiceUrl,
     timeoutMs: config.upstreamTimeoutMs,
