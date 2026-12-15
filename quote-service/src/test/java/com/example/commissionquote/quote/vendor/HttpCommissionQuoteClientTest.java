@@ -33,6 +33,7 @@ import com.example.commissionquote.quote.vendor.exception.VendorBadResponseExcep
 import com.example.commissionquote.quote.vendor.exception.VendorRejectedException;
 import com.example.commissionquote.quote.vendor.exception.VendorTimeoutException;
 import com.example.commissionquote.quote.vendor.exception.VendorUnavailableException;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 
@@ -49,7 +50,9 @@ class HttpCommissionQuoteClientTest {
     private static final LoanDetails LOAN = new LoanDetails(new BigDecimal("250000.00"), 360, RiskBand.MEDIUM);
     private static final String QUOTE_JSON = """
             {"quoteId": "q-123", "commissionRate": 0.0085, "totalCommission": 2125.00}""";
-    private static final Duration READ_TIMEOUT = Duration.ofMillis(300);
+    // Generous enough for the first call on a cold JVM (class loading during the body read),
+    // which a 300 ms timeout did not survive. The timeout test uses a delay well above it.
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
 
     @RegisterExtension
     static WireMockExtension vendor = WireMockExtension.newInstance()
@@ -143,7 +146,7 @@ class HttpCommissionQuoteClientTest {
 
     @Test
     void timesOutWhenTheVendorIsTooSlow() {
-        vendor.stubFor(post(PATH).willReturn(okJson(QUOTE_JSON).withFixedDelay(1_000)));
+        vendor.stubFor(post(PATH).willReturn(okJson(QUOTE_JSON).withFixedDelay(2_000)));
 
         assertThatThrownBy(() -> client.requestQuote(LOAN)).isInstanceOf(VendorTimeoutException.class);
         vendor.verify(3, postRequestedFor(urlEqualTo(PATH)));
@@ -171,6 +174,14 @@ class HttpCommissionQuoteClientTest {
 
         assertThatThrownBy(() -> client.requestQuote(LOAN)).isInstanceOf(VendorBadResponseException.class);
         vendor.verify(1, postRequestedFor(urlEqualTo(PATH)));
+    }
+
+    @Test
+    void treatsABodyCutOffMidResponseAsRetryableNotAsAContractBreak() {
+        vendor.stubFor(post(PATH).willReturn(aResponse().withFault(Fault.MALFORMED_RESPONSE_CHUNK)));
+
+        assertThatThrownBy(() -> client.requestQuote(LOAN)).isInstanceOf(VendorUnavailableException.class);
+        vendor.verify(3, postRequestedFor(urlEqualTo(PATH)));
     }
 
     @Test

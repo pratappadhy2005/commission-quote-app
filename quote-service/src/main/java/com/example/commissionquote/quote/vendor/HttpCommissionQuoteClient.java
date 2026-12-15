@@ -125,7 +125,7 @@ public class HttpCommissionQuoteClient implements CommissionQuoteClient {
         try {
             body = response.bodyTo(VendorQuoteResponse.class);
         } catch (RuntimeException e) {
-            throw new VendorBadResponseException("Vendor response body could not be read", e);
+            throw translateBodyReadFailure(e);
         }
         if (body == null) {
             throw new VendorBadResponseException("Vendor response body was empty");
@@ -145,6 +145,29 @@ public class HttpCommissionQuoteClient implements CommissionQuoteClient {
             throw new VendorBadResponseException("Vendor response has a missing or negative totalCommission");
         }
         return new CommissionQuote(body.quoteId(), body.commissionRate(), body.totalCommission());
+    }
+
+    /**
+     * Reading the body can fail for two very different reasons:
+     * <ul>
+     *   <li>The connection broke or the read timeout fired part-way through (the JDK client's
+     *       read timeout also covers the body and closes the stream). That's a network problem:
+     *       retryable.</li>
+     *   <li>The bytes arrived but aren't the JSON the contract promises. That's the vendor's
+     *       bug: retrying won't help.</li>
+     * </ul>
+     * An I/O exception anywhere in the cause chain means the first case.
+     */
+    private static RuntimeException translateBodyReadFailure(RuntimeException e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof HttpTimeoutException || cause instanceof java.net.SocketTimeoutException) {
+                return new VendorTimeoutException("Vendor response timed out while being read", e);
+            }
+            if (cause instanceof IOException) {
+                return new VendorUnavailableException("Vendor response was interrupted while being read", e);
+            }
+        }
+        return new VendorBadResponseException("Vendor response body could not be parsed", e);
     }
 
     private static RuntimeException translateIoFailure(ResourceAccessException e) {
