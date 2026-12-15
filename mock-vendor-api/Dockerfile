@@ -1,9 +1,12 @@
 # syntax=docker/dockerfile:1
 # Build context: repository root (the Gradle build is shared by both JVM services).
 #   docker build -f mock-vendor-api/Dockerfile .
+#
+# Base images are pinned to an exact version and digest so a rebuild is reproducible.
+# Dependabot (.github/dependabot.yml) raises a PR when a newer image is published.
 
 # ---- build: compile and package with the Gradle wrapper ----------------------------
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:21.0.13.1_2-jdk-resolute@sha256:bafa85c7fec16609937ed516e7d9218ff5b9a1f09eb8d61fb58be9ecbcf37b67 AS build
 WORKDIR /workspace
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
 COPY gradle ./gradle
@@ -18,15 +21,20 @@ RUN --mount=type=cache,target=/root/.gradle \
  && java -Djarmode=tools -jar mock-vendor-api/build/libs/mock-vendor-api-*.jar extract --layers --launcher --destination /extracted
 
 # ---- runtime: JRE only, non-root, dependencies and app code in separate layers -------
-FROM eclipse-temurin:21-jre AS runtime
-RUN groupadd --system app && useradd --system --gid app --no-create-home --shell /usr/sbin/nologin app
+FROM eclipse-temurin:21.0.13.1_2-jre-resolute@sha256:894c3a4a5504a844f6b51d2c6c4b15cff27b5a87641cb8d2d89c810a82782be2 AS runtime
+LABEL org.opencontainers.image.title="mock-vendor-api" \
+      org.opencontainers.image.description="Mock third-party vendor Commission Quote API with api-key auth and failure injection" \
+      org.opencontainers.image.source="https://github.com/pratappadhy2005/commission-quote-app"
+# Fixed numeric IDs: Kubernetes runAsNonRoot can only verify a numeric USER.
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 WORKDIR /app
 # Least-changing layers first, so a code change only rebuilds the last one.
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./
 COPY --from=build /extracted/snapshot-dependencies/ ./
 COPY --from=build /extracted/application/ ./
-USER app
+USER 10001:10001
 EXPOSE 8090
 # Size the heap from the container's memory limit; restart cleanly rather than limp on after OOM.
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"

@@ -1,0 +1,21 @@
+# Keeps pinned base images and dependencies current. Docker images are pinned by digest,
+# so without this they would never pick up security patches.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/mock-vendor-api", "/quote-service", "/api-gateway", "/frontend"]
+    schedule: { interval: weekly }
+    groups:
+      base-images: { patterns: ["*"] }
+
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule: { interval: weekly }
+    groups:
+      gradle-minor-and-patch: { update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directories: ["/api-gateway", "/frontend"]
+    schedule: { interval: weekly }
+    groups:
+      npm-minor-and-patch: { update-types: [minor, patch] }
