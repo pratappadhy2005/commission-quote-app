@@ -1,7 +1,7 @@
 # Single place for dependency and plugin versions across all JVM services.
 [versions]
 java = "21"
-spring-boot = "4.1.3"
+spring-boot = "4.2.0"
 spring-dependency-management = "1.1.7"
 resilience4j = "2.4.0"
 wiremock = "3.13.2"
