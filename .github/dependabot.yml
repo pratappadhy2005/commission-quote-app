@@ -19,3 +19,10 @@ updates:
     schedule: { interval: weekly }
     groups:
       npm-minor-and-patch: { update-types: [minor, patch] }
+
+  # The workflow pins actions to commit SHAs; this keeps those pins current.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly }
+    groups:
+      github-actions: { patterns: ["*"] }

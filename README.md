@@ -1,5 +1,7 @@
 # Commission Quote App
 
+[![CI](https://github.com/pratappadhy2005/commission-quote-app/actions/workflows/ci.yml/badge.svg)](https://github.com/pratappadhy2005/commission-quote-app/actions/workflows/ci.yml)
+
 Staff enter loan details and get a commission quote from a third-party vendor API.
 The vendor API isn't available yet, so this repo also contains a mock of it, built
 against the agreed contract, including its `api-key` authentication and random failures.
@@ -8,7 +10,7 @@ against the agreed contract, including its `api-key` authentication and random f
 |---|---|
 | **Stack** | React 19 + TypeScript · Node.js 26 gateway (Express 5) · Spring Boot 4 on Java 21 · Docker Compose |
 | **Run it** | `cp .env.example .env && docker compose up --build` → **http://localhost:3000** |
-| **Tests** | 220 automated tests across the four services, all passing |
+| **Tests** | 220 automated tests across the four services, run in CI on every pull request with a Docker smoke test and an image vulnerability scan |
 
 ---
 
@@ -25,7 +27,7 @@ against the agreed contract, including its `api-key` authentication and random f
 | 7 | [Architecture](#7-architecture) | Services, request flow, repository layout |
 | 8 | [Error handling and resilience](#8-error-handling-and-resilience) | Error codes, retries, timeouts, circuit breaker |
 | 9 | [Simulating vendor failures](#9-simulating-vendor-failures) | See retries, outages and auth failures for yourself |
-| 10 | [Running the tests](#10-running-the-tests) | Commands, and what each suite covers |
+| 10 | [Running the tests](#10-running-the-tests) | Commands, what each suite covers, and the CI pipeline |
 | 11 | [Local development without Docker](#11-local-development-without-docker) | Run each service from source |
 | 12 | [Configuration](#12-configuration) | Every environment variable in `.env` |
 | 13 | [Design decisions and trade-offs](#13-design-decisions-and-trade-offs) | Why it's built this way, and what it costs |
@@ -86,7 +88,7 @@ version adds a variable, compare your `.env` with `.env.example`
 |---|---|---|
 | Run the app | Docker with Compose v2 | Docker Desktop on macOS/Windows, or Docker Engine on Linux. Tested with Docker 29 on Apple Silicon; the base images are multi-arch, so x86 is expected to work too |
 | Run the Java tests | Any JDK 17 or newer | The code targets Java 21. The Gradle wrapper (`./gradlew`) downloads Gradle itself, and downloads JDK 21 (Eclipse Temurin, about 200 MB, once) if it isn't installed |
-| Run the Node tests / dev servers | Node.js 26 LTS | Node 22.12+ and 24 also work. Each Node project has an `.nvmrc` |
+| Run the Node tests / dev servers | Node.js 26 LTS | Node 24.15+ and 22.22+ also work; older versions are refused by `npm ci` with a clear message. Each Node project has an `.nvmrc` |
 
 Nothing else needs installing. No database or cloud account is required.
 
@@ -290,7 +292,7 @@ commission-quote-app/
 ├── docker-compose.yml        Whole stack, one command
 ├── .env.example              Local configuration template (copy to .env)
 ├── build.gradle.kts, settings.gradle.kts, gradle/   Gradle multi-project build (Kotlin DSL, version catalog)
-└── .github/dependabot.yml    Weekly updates for base images, Gradle and npm
+└── .github/                 CI workflow; Dependabot for base images, Gradle, npm and actions
 ```
 
 ---
@@ -405,7 +407,7 @@ done   # 400 ×30, then 429
 
 ```bash
 ./gradlew test                            # mock-vendor-api + quote-service (any JDK 17+; fetches JDK 21 if needed)
-(cd api-gateway && npm ci && npm test)    # Node 26 (22.12+ / 24 also work)
+(cd api-gateway && npm ci && npm test)    # Node 26 (24.15+ / 22.22+ also work)
 (cd frontend    && npm ci && npm test)
 ```
 
@@ -418,8 +420,22 @@ done   # 400 ×30, then 429
 | **Total** | **220** | | |
 
 The frontend tests use MSW with unhandled requests set to fail the test, so nothing
-can accidentally hit a real network. Image builds skip tests on purpose; they run here
-and would run in CI.
+can accidentally hit a real network. Image builds skip tests on purpose; CI runs them.
+
+### 10.1 Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request and every
+push to `main`:
+
+| Job | What it does |
+|---|---|
+| **Java services** | `./gradlew test` on JDK 21; uploads the test reports if anything fails |
+| **api-gateway**, **frontend** | `npm ci` (fails if the lockfile is out of date), type check, tests, production build |
+| **Docker smoke test and image scan** | Runs only if the jobs above pass. Starts the stack exactly as the [quick start](#1-quick-start) does, waits for all four containers to be healthy, then through the frontend checks `/healthz`, the CSP header, a real quote (expects $2,125.00) and a validation error (expects `400`). Then scans all four images with Trivy and fails on any **critical** vulnerability that has a fix |
+
+Random vendor failures are turned off for the smoke test (they're covered by unit tests)
+so it can't fail by chance. The workflow has read-only permissions, pins third-party
+actions to exact commits, and cancels a run when a newer push replaces it.
 
 ---
 
@@ -497,7 +513,7 @@ The main decisions:
 | **Text inputs, not `type="number"`** | Number inputs accept `1e5`, change on scroll, and hide unparseable input | Parsing is done in code (with tests) |
 | **Gradle Kotlin DSL, version catalog, one multi-project build** | One place for dependency versions; type-checked build scripts | Slightly steeper learning curve than Maven |
 | **In-memory idempotency store** in the mock | Good enough for a single-instance mock | A real multi-instance service would need Redis or a database |
-| **Tests skipped in image builds** | Fast, cache-friendly images; tests belong in CI | Needs CI to guarantee tests ran before an image is shipped (not set up yet) |
+| **Tests skipped in image builds** | Fast, cache-friendly images; tests belong in CI | An image is only as trustworthy as the CI run that tested its commit |
 
 ---
 
@@ -520,7 +536,7 @@ The main decisions:
 | **Duplicate protection** | The idempotency key means a retried request can't create two quotes |
 | **Network isolation** | Only the frontend publishes a port, bound to `127.0.0.1`. quote-service and the vendor are on an internal Docker network with no route out |
 | **Containers** | Non-root users with fixed numeric IDs, read-only file systems, all Linux capabilities dropped, `no-new-privileges`, memory limits |
-| **Supply chain** | Base images pinned by version and digest; `npm ci` from lockfiles; Dependabot raises weekly updates. Docker Scout: gateway 0 known vulnerabilities; Java images 1 medium (in the base image); frontend 0 critical, 2 high (busybox and musl, no fix published yet). The npm install scripts of dependencies are allow-listed |
+| **Supply chain** | Base images pinned by version and digest; `npm ci` from lockfiles; actions in CI pinned to exact commits; Dependabot raises weekly updates for all of them. CI scans every image with Trivy and fails on any fixable critical vulnerability. Docker Scout: gateway 0 known vulnerabilities; Java images 1 medium (in the base image); frontend 0 critical, 2 high (busybox and musl, no fix published yet). The npm install scripts of dependencies are allow-listed |
 
 ### 14.2 Known gaps (out of scope for this exercise)
 
@@ -580,16 +596,15 @@ Roughly in priority order:
 
 | # | Item | Why |
 |---|---|---|
-| 1 | **CI pipeline** (GitHub Actions): tests, image builds and a vulnerability scan on every pull request | Today tests only run locally; image builds skip them on purpose |
-| 2 | **End-to-end tests** (Playwright) against the Docker stack | Proves the whole path in a real browser, including failure states |
-| 3 | **Contract tests** that check quote-service and the mock against `contracts/vendor-commission-api.yaml` | Catches drift from the contract before the real vendor does |
-| 4 | **Staff authentication** (OIDC at the gateway) | Required before real staff use it |
-| 5 | **Observability**: OpenTelemetry tracing across all services, metrics for retries and circuit breaker state, dashboards and alerts | Correlation IDs already link logs; traces and metrics would show vendor health at a glance |
-| 6 | **Persist quotes** (e.g. PostgreSQL) with an audit trail and quote history | Staff will want to find past quotes; compliance will want to know who asked |
-| 7 | **Shared idempotency store** (Redis) | Needed once anything runs more than one instance |
-| 8 | **Smaller Java images** (distroless or a custom `jlink` runtime) | Roughly halves the ~520 MB images and removes the shell from them |
-| 9 | **Secrets manager and Kubernetes manifests / Helm chart** | The path from Compose to a real deployment |
-| 10 | **Load testing** (k6) | Tune the rate limit, timeouts and circuit breaker with real numbers instead of estimates |
+| 1 | **End-to-end tests** (Playwright) against the Docker stack, in CI | The smoke test covers the API path; this would prove the UI in a real browser, including failure states |
+| 2 | **Contract tests** that check quote-service and the mock against `contracts/vendor-commission-api.yaml` | Catches drift from the contract before the real vendor does |
+| 3 | **Staff authentication** (OIDC at the gateway) | Required before real staff use it |
+| 4 | **Observability**: OpenTelemetry tracing across all services, metrics for retries and circuit breaker state, dashboards and alerts | Correlation IDs already link logs; traces and metrics would show vendor health at a glance |
+| 5 | **Persist quotes** (e.g. PostgreSQL) with an audit trail and quote history | Staff will want to find past quotes; compliance will want to know who asked |
+| 6 | **Shared idempotency store** (Redis) | Needed once anything runs more than one instance |
+| 7 | **Smaller Java images** (distroless or a custom `jlink` runtime) | Roughly halves the ~520 MB images and removes the shell from them |
+| 8 | **Secrets manager and Kubernetes manifests / Helm chart** | The path from Compose to a real deployment |
+| 9 | **Load testing** (k6) | Tune the rate limit, timeouts and circuit breaker with real numbers instead of estimates |
 
 Small known issue: quote-service error responses show its internal path
 (`"instance": "/v1/quotes"`) rather than the public `/api/v1/quotes`.

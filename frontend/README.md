@@ -30,7 +30,7 @@ or the vendor.
 
 ## Run
 
-Node 26 LTS (see `.nvmrc`; 22.12+ and 24 also work). The rest of the stack should be running
+Node 26 LTS (see `.nvmrc`; 24.15+ and 22.22+ also work). The rest of the stack should be running
 (gateway on `:8080`).
 
 ```bash
