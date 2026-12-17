@@ -18,7 +18,7 @@ It's removed when the real vendor goes live.
 
 ## Run locally
 
-From the repo root (JDK 21):
+From the repo root (any JDK 17+; Gradle fetches JDK 21 if it isn't installed):
 
 ```bash
 VENDOR_ACCEPTED_API_KEYS=dev-key ./gradlew :mock-vendor-api:bootRun
