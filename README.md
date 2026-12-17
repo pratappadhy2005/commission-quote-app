@@ -507,6 +507,7 @@ The main decisions:
 | Area | Control |
 |---|---|
 | **Vendor API key** | Lives only in quote-service, read from the environment. Never reaches the browser or the gateway. Masked in logs and `toString()`. `.env` is gitignored; only `.env.example` with placeholder values is committed |
+| **Why the gateway doesn't check the `api-key`** | The `api-key` is our credential for the vendor, so only quote-service holds it. The gateway's only caller is the browser, and checking a key there would mean shipping it in the JavaScript bundle, where anyone could read it. User authentication belongs at the gateway, as OIDC, and is listed under [known gaps](#142-known-gaps-out-of-scope-for-this-exercise) |
 | **Key verification** (mock vendor) | Keys compared as SHA-256 digests with a constant-time comparison, so response timing doesn't leak how much of a key matched. Several keys can be valid at once, so a key can be rotated without downtime |
 | **Fail closed** | Both Spring services refuse to start without their key configuration, rather than running without auth. Compose refuses to start without `.env` |
 | **Input validation** | Validated in the UI, in quote-service (source of truth) and again by the vendor. Unknown fields rejected. Bodies capped at 4 KB by the gateway (8 KB at nginx) |
