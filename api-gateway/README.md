@@ -40,7 +40,7 @@ Anything quote-service returns, including its own errors, passes through unchang
 
 ## Run and test
 
-Node 26 LTS (see `.nvmrc`; Node 22.12+ and 24 also work).
+Node 26 LTS (see `.nvmrc`; Node 24 and 22.15+ also work).
 
 ```bash
 cd api-gateway

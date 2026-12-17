@@ -86,7 +86,7 @@ version adds a variable, compare your `.env` with `.env.example`
 |---|---|---|
 | Run the app | Docker with Compose v2 | Docker Desktop on macOS/Windows, or Docker Engine on Linux. Tested with Docker 29 on Apple Silicon; the base images are multi-arch, so x86 is expected to work too |
 | Run the Java tests | Any JDK 17 or newer | The code targets Java 21. The Gradle wrapper (`./gradlew`) downloads Gradle itself, and downloads JDK 21 (Eclipse Temurin, about 200 MB, once) if it isn't installed |
-| Run the Node tests / dev servers | Node.js 26 LTS | Node 22.12+ and 24 also work. Each Node project has an `.nvmrc` |
+| Run the Node tests / dev servers | Node.js 26 LTS | Node 24.15+ and 22.22+ also work; older versions are refused by `npm ci` with a clear message. Each Node project has an `.nvmrc` |
 
 Nothing else needs installing. No database or cloud account is required.
 
@@ -405,7 +405,7 @@ done   # 400 ×30, then 429
 
 ```bash
 ./gradlew test                            # mock-vendor-api + quote-service (any JDK 17+; fetches JDK 21 if needed)
-(cd api-gateway && npm ci && npm test)    # Node 26 (22.12+ / 24 also work)
+(cd api-gateway && npm ci && npm test)    # Node 26 (24.15+ / 22.22+ also work)
 (cd frontend    && npm ci && npm test)
 ```
 
